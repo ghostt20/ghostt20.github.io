@@ -1,188 +1,252 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ft_printf Lab</title>
+<title>ft_race — C exercise battle</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#070d08;--bg2:#0e1a11;--g:#39ff6a;--gd:#2a9d4b;--y:#ffd23f;--r:#ff5f56;--bd:#1d3d24;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-*{box-sizing:inherit}
-body{margin:0;background:var(--bg);color:var(--g);font:15px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,"Courier New",monospace}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
-header{padding:14px 14px 4px;max-width:920px;margin:auto}
-h1{font-size:20px;margin:0;color:var(--y)}h2{color:var(--y);font-size:18px}h3{color:var(--g);font-size:15px;margin:18px 0 4px}
-h1::after{content:"█";animation:b 1s steps(1) infinite;margin-left:4px}@keyframes b{50%{opacity:0}}
-nav{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--bd);z-index:5;max-width:920px;margin:auto}
-main{max-width:920px;margin:auto;padding:6px 14px 90px}
-button{font:inherit;background:var(--bg2);color:var(--g);border:1px solid var(--gd);padding:5px 10px;cursor:pointer;border-radius:3px}
-button:hover,button.on{background:var(--g);color:var(--bg)}
-input[type=text]{font:inherit;background:#000;color:var(--y);border:1px solid var(--gd);padding:5px 8px;width:100%;border-radius:3px}
-pre{background:#000;border:1px solid var(--bd);border-left:3px solid var(--y);padding:10px;overflow-x:auto;color:var(--g);margin:8px 0}
-.t{color:var(--y);border-bottom:1px dotted var(--y);cursor:help;font-weight:400}
-table{border-collapse:collapse;width:100%;text-align:center}td{border:1px solid var(--bd);padding:4px}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-.cell{border:1px solid var(--gd);padding:6px 8px;min-width:78px;text-align:center;background:var(--bg2)}
-.cell.nx{border-color:var(--y);color:var(--y);box-shadow:0 0 8px var(--y)}.cell.rd{opacity:.45}
-.q{border:1px solid var(--bd);padding:10px;margin:12px 0;background:var(--bg2)}
-.lv{color:var(--bg);background:var(--y);padding:0 6px;font-size:12px}
-.q button.o{display:block;width:100%;text-align:left;margin:4px 0}
-.ok{color:var(--g)}.no{color:var(--r)}mark{background:var(--y);color:#000}
-#tip{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);background:#000;border-top:2px solid var(--y);padding:10px 14px;display:none;z-index:9;color:var(--g)}
-#tip b{color:var(--y)}label{display:block;margin:5px 0}
-.p::before{content:"$ ";color:var(--y)}
-</style></head><body>
-<header><h1>root@printf:~$ ./ft_printf_lab</h1><p>Understand variadic functions, then pass the exercises, then push.</p></header>
-<nav id="nav"></nav>
-<main>
-<section id="learn">
-<h2 class="p">man variadic</h2>
-<p>Tap any <span class="t">yellow dotted word</span> to see what it means. A {variadic} function (like printf) has {ellipsis} after its named parameters. It has no idea how many extra arguments came, or their types.</p>
-<h3>1. Where the caller puts arguments (Linux x86-64, {abi})</h3>
-<table><tr><td>{rdi}<td>{rsi}<td>{rdx}<td>{rcx}<td>{r8}<td>{r9}<tr><td>1st<td>2nd<td>3rd<td>4th<td>5th<td>6th</table>
-<p>These are {register}s. Anything after the 6th integer or pointer goes on the {stack}, one 8-byte {slot} each. Floats use {xmm0} and friends. The caller also sets {rax}. In ft_printf, {rdi} holds the {fmt}.</p>
-<h3>2. va_start saves the registers into memory</h3>
-<p>Registers have no addresses, so {va_start} copies them into a block of memory and fills in a {struct}:</p>
-<pre>typedef struct {
-  unsigned int gp_offset;      // next int arg in the saved block
-  unsigned int fp_offset;      // next float arg
-  void *overflow_arg_area;     // next arg that lives on the stack
-  void *reg_save_area;         // the saved registers
-} va_list[1];                  // 24 bytes</pre>
-<h3>3. va_arg moves a bookmark</h3>
-<pre>if (gp_offset &lt; 48) { v = *(reg_save_area + gp_offset); gp_offset += 8; }
-else                  { v = *overflow_arg_area; overflow_arg_area += 8; }</pre>
-<p>See it live in the Lab tab. The type you give {va_arg} decides how many bytes are read.</p>
-<h3>4. Rules that follow from this</h3>
-<ul><li>{promotion}: read a char with va_arg(ap, int), never char.</li>
-<li>Wrong type, or reading too many arguments, is {ub}.</li>
-<li>Every {va_start} needs a {va_end}, also on early returns.</li>
-<li>Pass va_list *ap to helpers so one real bookmark moves. Use {va_copy} to read twice.</li></ul>
-<h3>5. Your ft_printf plan</h3>
-<ol><li>Loop over the {fmt}. Normal char: write it, count it.</li>
-<li>On %, read the next letter and call one small helper for that {conversion}.</li>
-<li>Add what each helper returns. If any returns -1, {va_end} and return -1.</li>
-<li>Return the total.</li></ol>
-</section>
-
-<section id="lab" hidden>
-<h2 class="p">lab 1: watch va_arg</h2>
-<p>Simulates show(n, 10, 20, ...) on x86-64. {rdi} holds the count, so the first value starts in {rsi}. Yellow = next read, dim = already read.</p>
-<label>variadic args: <b id="nv">7</b> <input type="range" id="n" min="1" max="10" value="7"></label>
-<button id="st">va_arg ▶</button> <button id="rs">reset</button>
-<div id="regs" class="row"></div><div id="stk" class="row"></div><pre id="info"></pre>
-<h2 class="p">lab 2: format string walker</h2>
-<p>Your main loop, step by step. Edit the format and the comma-separated arguments.</p>
-<label>format <input type="text" id="fm" value="Hi %s, %d%% in hex: %x"></label>
-<label>args <input type="text" id="ag" value="Sam,42,255"></label>
-<button id="s2">step ▶</button> <button id="a2">run all</button> <button id="r2">reset</button>
-<pre id="fv"></pre><pre id="o2"></pre>
-</section>
-
-<section id="quiz" hidden>
-<h2 class="p">exercises</h2>
-<p id="sc"></p><div id="fl" class="row"></div><div id="qs"></div>
-</section>
-
-<section id="gloss" hidden>
-<h2 class="p">glossary</h2>
-<input type="text" id="gs" placeholder="search: rdi, stack, ub ...">
-<div id="gl"></div>
-</section>
-
-<section id="push" hidden>
-<h2 class="p">ready to push?</h2>
-<p>Tick everything before you submit. Progress is saved on this device.</p>
-<div id="ck"></div><p id="cs"></p>
-</section>
-</main>
-<div id="tip"></div>
-<script>
-var G={rdi:"CPU register holding the 1st integer or pointer argument (x86-64 System V). In ft_printf: the format string.",rsi:"Register for the 2nd argument.",rdx:"Register for the 3rd argument.",rcx:"Register for the 4th argument.",r8:"Register for the 5th argument.",r9:"Register for the 6th and last register argument. Further ones go on the stack.",rax:"Register for return values. Before a variadic call the caller also stores in it how many vector registers carry arguments.",rsp:"Stack pointer: register holding the address of the top of the stack.",xmm0:"First of 8 vector registers (xmm0 to xmm7) that carry float and double arguments.",register:"Tiny fast storage inside the CPU. It is not memory, so it has no address you can walk through.",stack:"Memory used for local variables and extra arguments. Each argument slot is 8 bytes.",slot:"An 8-byte cell in a register save area or on the stack. Every argument takes one.",abi:"Application Binary Interface: rules compilers follow so code agrees on where arguments and return values go.",variadic:"A function taking a variable number of arguments, written with ... after the named ones.",ellipsis:"The three dots ... in a prototype, meaning more arguments may follow.",va_list:"Type from stdarg.h that holds the reading state. On x86-64 it is an array of 1 struct, 24 bytes.",va_start:"va_start(ap, last): starts reading after the last named parameter and saves the argument registers to memory.",va_arg:"va_arg(ap, type): returns the next argument as type, then moves the bookmark.",va_end:"va_end(ap): cleanup. Required once for every va_start and every va_copy.",va_copy:"va_copy(dst, src): copies a va_list with its current position so you can read the same arguments twice.",gp_offset:"va_list field: byte offset of the next integer argument in the register save area. Grows by 8. At 48 the registers are used up.",fp_offset:"Like gp_offset but for float arguments (xmm registers). Goes from 48 up to 176.",overflow_arg_area:"va_list field: pointer to the next argument passed on the stack. Used once gp_offset reaches 48.",reg_save_area:"va_list field: pointer to the block where va_start copied the registers.",promotion:"Default argument promotion: in the ... part, char and short become int and float becomes double.",ub:"Undefined behavior: the C standard sets no rule. It may crash, print garbage, or seem fine.",sentinel:"A special last value, like NULL, marking the end of a list instead of passing a count.",fmt:"Format string: the first argument of printf. Plain text plus % conversions.",conversion:"A % plus a letter (c s p d i u x X %) saying how to print the next argument.",write:"write(fd, buf, n) sends n bytes to a file descriptor. Returns bytes written, or -1 on error.",fd:"File descriptor: number of an open file. 0 stdin, 1 stdout, 2 stderr.",null:"The null pointer (address 0). glibc printf prints (null) for %s and (nil) for %p.",stdarg:"Header stdarg.h: gives va_list, va_start, va_arg, va_end, va_copy.",struct:"A group of named fields stored together in memory.",offset:"A distance in bytes from a starting address.",pointer:"A variable that stores a memory address.",unsigned:"Number type with no negatives. -1 read as unsigned int is 4294967295.",hex:"Hexadecimal, base 16: digits 0-9 and a-f. 255 is ff.",int_min:"Smallest int, -2147483648. Its positive value does not fit, so -n overflows.",buffer:"Memory that collects data before sending it. Real printf buffers; yours may call write directly.",norm:"The 42 coding style rules, for example functions of at most 25 lines.",flag:"Optional char after % in the bonus (- 0 # space +) that changes formatting."};
-var $=function(s){return document.querySelector(s)};
-var esc=function(s){return s.replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})};
-var T=function(s){return s.replace(/\{(\w+)\}/g,function(m,k){return G[k]?'<b class="t" data-k="'+k+'">'+k+'</b>':m})};
-var ld=function(k){try{return JSON.parse(localStorage.getItem(k)||"{}")}catch(e){return{}}};
-var sv=function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-var tabs=[["learn","Learn"],["lab","Lab"],["quiz","Exercises"],["gloss","Glossary"],["push","Push check"]];
-function show(id){tabs.forEach(function(t){$("#"+t[0]).hidden=t[0]!=id});document.querySelectorAll("#nav button").forEach(function(b){b.className=b.dataset.t==id?"on":""})}
-$("#nav").innerHTML=tabs.map(function(t){return '<button data-t="'+t[0]+'">'+t[1]+'</button>'}).join("");
-$("#nav").onclick=function(e){if(e.target.dataset.t)show(e.target.dataset.t)};
-document.addEventListener("click",function(e){var t=e.target.closest(".t"),p=$("#tip");if(t){var k=t.dataset.k;p.innerHTML="<b>"+k+"</b> — "+esc(G[k]);p.style.display="block"}else p.style.display="none"});
-document.querySelectorAll("#learn p,#learn td,#learn li").forEach(function(e){e.innerHTML=T(e.innerHTML)});
-document.querySelectorAll("#lab p").forEach(function(e){e.innerHTML=T(e.innerHTML)});
-
-/* LAB 1 */
-var n=7,gp=8,ov=0,k1=0,last="",V=[10,20,30,40,50,60,70,80,90,100],R=["rdi","rsi","rdx","rcx","r8","r9"];
-function d1(){var h="";R.forEach(function(r,i){var v=i?(i-1<n?V[i-1]:"-"):"n="+n,c="cell"+(i&&gp<48&&gp==i*8?" nx":"")+(i&&i*8<gp?" rd":"");h+='<div class="'+c+'"><b class="t" data-k="'+r+'">'+r+"</b><br>"+v+"</div>"});
-$("#regs").innerHTML=h;var s="";for(var j=0;j<Math.max(n-5,0);j++){s+='<div class="cell'+(gp>=48&&ov==j?" nx":"")+(j<ov?" rd":"")+'">stack+'+j*8+"<br>"+V[5+j]+"</div>"}
-$("#stk").innerHTML=s||"<i>(all arguments fit in registers)</i>";
-$("#info").textContent="gp_offset         = "+gp+"\noverflow_arg_area = stack+"+ov*8+"\nreads so far      = "+k1+"\n"+last}
-function r1(){n=+$("#n").value;$("#nv").textContent=n;gp=8;ov=0;k1=0;last="va_start done: registers saved, gp_offset = 8 (rdi used by the count)";d1()}
-$("#n").oninput=r1;$("#rs").onclick=r1;
-$("#st").onclick=function(){if(k1>=n){last="UB: only "+n+" arguments were passed. This read would be garbage."}else if(gp<48){last="va_arg read "+V[k1]+" from the register save area";gp+=8;k1++}else{last="va_arg read "+V[k1]+" from the stack";ov++;k1++}d1()};
-r1();
-
-/* LAB 2 */
-var S=[],K=0;
-function b2(){var f=$("#fm").value,a=$("#ag").value.split(","),res=[],o="",ai=0;
-for(var i=0;i<f.length;i++){var c=f[i],s=i,t;
-if(c!="%"){o+=c;t="normal character "+c+" -> print it"}
-else if(i+1>=f.length){res.push([s,s,"lone % at the end -> stop and return -1",o]);break}
-else{var x=f[++i];
-if(x=="%"){o+="%";t="%% -> print one % (uses no argument)"}
-else if("cdisuxXp".indexOf(x)>=0){if(ai>=a.length){res.push([s,i,"%"+x+" but no argument left -> undefined behavior",o]);break}
-var g=a[ai++],q=parseInt(g),v=x=="c"?(g[0]||""):x=="s"?g:(x=="d"||x=="i")?String(q|0):x=="u"?String(q>>>0):x=="p"?"0x"+(q>>>0).toString(16):x=="x"?(q>>>0).toString(16):(q>>>0).toString(16).toUpperCase();
-o+=v;t="%"+x+" -> next argument ("+g+") -> print "+v}
-else{o+="%"+x;t="%"+x+" is not a valid conversion -> print both characters (one valid choice)"}}
-res.push([s,i,t,o])}
-S=res;K=0;d2()}
-function d2(){var f=$("#fm").value,r=S[K-1],h="";for(var i=0;i<f.length;i++){var ch=esc(f[i]);h+=(r&&i>=r[0]&&i<=r[1])?"<mark>"+ch+"</mark>":ch}
-$("#fv").innerHTML=h||"(empty)";var o=r?r[3]:"";
-$("#o2").textContent="step "+K+"/"+S.length+"\n"+(r?r[2]:"press step")+"\noutput so far: ["+o+"]\nreturn value so far: "+o.length}
-$("#fm").oninput=b2;$("#ag").oninput=b2;$("#r2").onclick=b2;
-$("#s2").onclick=function(){if(K<S.length)K++;d2()};$("#a2").onclick=function(){K=S.length;d2()};b2();
-
-/* EXERCISES */
-var LV=["Easy","Medium","Hard","Boss"];
-var Q=[
-{l:0,q:"Which header gives you {va_list} and {va_arg}?",o:["stdio.h","stdarg.h","unistd.h","stdlib.h"],a:1,e:"stdarg.h declares all the va_ tools."},
-{l:0,q:"Which register holds the first integer argument on Linux x86-64?",o:["rdi","rsi","rax","rsp"],a:0,e:"Order: rdi, rsi, rdx, rcx, r8, r9."},
-{l:0,q:"How many integer or pointer arguments travel in registers before the {stack} is used?",a:"6",e:"rdi, rsi, rdx, rcx, r8, r9."},
-{l:0,q:"Every {va_start} must be paired with...",o:["va_arg","va_copy","va_end","nothing"],a:2,e:"Also on early returns."},
-{l:1,q:"You need a char from the ... part. What is right?",o:["va_arg(ap, char)","(char)va_arg(ap, int)","va_arg(ap, short)","va_arg(ap, void)"],a:1,e:"{promotion}: a char travels as an int."},
-{l:1,q:"How many characters does ft_printf(\"%c\", 0) return? (it prints one NUL byte)",a:"1",e:"The NUL byte is a real character. Do not rely on strlen for %c."},
-{l:1,q:"What does real printf(\"%s\", NULL) print on glibc?",o:["(null)","nothing","it crashes","NULL"],a:0,e:"Your ft_putstr must print (null) and return 6."},
-{l:1,q:"For show(4, 10, 20, 30, 40): what is {gp_offset} right after va_start? (Lab 1 shows it)",a:"8",e:"rdi took slot 0 (the count), so the next offset is 8."},
-{l:1,q:"Same call: gp_offset after all 4 va_arg reads?",a:"40",e:"8 + 4 x 8 = 40."},
-{l:2,q:"Why do helpers take va_list *ap instead of va_list ap?",o:["va_list is too big for registers","after a helper reads by value, the caller’s list is indeterminate","pointers are faster","the Norm requires it"],a:1,e:"Pass a pointer so every va_arg moves the one real bookmark."},
-{l:2,q:"show(8, 10, 20, 30, 40, 50, 60, 70, 80): which value is the FIRST one read from the stack?",a:"60",e:"rsi to r9 take 10 to 50, so 60 spills onto the stack."},
-{l:2,q:"How do you safely print {int_min} in ft_putnbr?",o:["-n then print","convert to long first","skip the sign","use unsigned char"],a:1,e:"-INT_MIN does not fit in an int (overflow)."},
-{l:2,q:"What does printf(\"%x\", -1) print? (32-bit int)",a:"ffffffff",e:"-1 read as unsigned int is 0xffffffff."},
-{l:2,q:"{write} fails (returns -1) in the middle of ft_printf. Best behavior?",o:["ignore it and continue","add -1 to the count","stop, call va_end, return -1","call exit"],a:2,e:"Like real printf: report the error."},
-{l:3,q:"What does f(2, 10, 3) return?",c:"int f(int n, ...)\n{\n  va_list a;\n  va_start(a, n);\n  int x = va_arg(a, int);\n  int y = va_arg(a, int);\n  va_end(a);\n  return x - y;\n}",a:"7",e:"x = 10, y = 3."},
-{l:3,q:"What does ft_printf(\"%d%%\", 100) return?",a:"4",e:"It prints 100% which is 4 characters."},
-{l:3,q:"Real glibc printf(\"%p\", NULL) prints...",o:["0x0","(nil)","0x00000000","nothing"],a:1,e:"macOS prints 0x0. Match the platform you are tested on."},
-{l:3,q:"printf(\"%u\", -1) prints (32-bit int)...",o:["-1","0","4294967295","4294967296"],a:2,e:"2^32 - 1, because of {unsigned}."},
-{l:3,q:"sizeof(va_list) on x86-64 Linux, in bytes?",a:"24",e:"Two 4-byte offsets plus two 8-byte pointers."}];
-var done=ld("pfq"),fil=-1;
-function sc(){var d=Object.keys(done).length;$("#sc").textContent="Score: "+d+"/"+Q.length+(d==Q.length?"  ALL CLEAR":"");
-$("#fl").innerHTML=['<button data-f="-1"'+(fil<0?' class="on"':"")+">All</button>"].concat(LV.map(function(n,l){var t=0,c=0;Q.forEach(function(q,i){if(q.l==l){t++;if(done[i])c++}});return '<button data-f="'+l+'"'+(fil==l?' class="on"':"")+">"+n+" "+c+"/"+t+"</button>"})).join("")}
-function rq(){sc();$("#qs").innerHTML=Q.map(function(q,i){if(fil>=0&&q.l!=fil)return"";var h='<div class="q"><span class="lv">'+LV[q.l]+"</span> #"+(i+1)+(done[i]?' <span class="ok">✔</span>':"")+"<p>"+T(q.q)+"</p>"+(q.c?"<pre>"+esc(q.c)+"</pre>":"");
-if(q.o)h+=q.o.map(function(o,j){return '<button class="o" data-i="'+i+'" data-j="'+j+'">'+esc(o)+"</button>"}).join("");
-else h+='<input type="text" id="i'+i+'" placeholder="your answer"> <button class="ck" data-i="'+i+'">check</button>';
-return h+'<div id="f'+i+'"></div></div>'}).join("")}
-$("#fl").onclick=function(e){if(e.target.dataset.f){fil=+e.target.dataset.f;rq()}};
-$("#qs").onclick=function(e){var b=e.target,i=b.dataset.i;if(i==null)return;var q=Q[i],v=q.o?+b.dataset.j:$("#i"+i).value,ok=q.o?v==q.a:q.a.split("|").indexOf(String(v).trim().toLowerCase())>=0;
-if(ok){done[i]=1;sv("pfq",done)}$("#f"+i).innerHTML='<p class="'+(ok?"ok":"no")+'">'+(ok?"✔ correct. ":"✘ not quite. ")+T(q.e)+"</p>";sc()};
-rq();
-
-/* GLOSSARY */
-function rg(){var s=$("#gs").value.toLowerCase();$("#gl").innerHTML=Object.keys(G).sort().filter(function(k){return !s||k.indexOf(s)>=0||G[k].toLowerCase().indexOf(s)>=0}).map(function(k){return '<p><b class="t" data-k="'+k+'">'+k+"</b> — "+esc(G[k])+"</p>"}).join("")}
-$("#gs").oninput=rg;rg();
-
-/* PUSH CHECK */
-var C=["va_start and va_end are paired (also on early returns)","Returns the number of printed characters","Returns -1 if write fails","%c with 0 prints one NUL byte (returns 1)","%s with NULL prints (null)","%p with NULL prints (nil) on Linux or 0x0 on macOS","%d and %i handle INT_MIN","%u, %x and %X handle 0 and UINT_MAX","%% prints one percent sign","A lone % at the end does not crash","Helpers take va_list *ap, no global variables","Makefile builds libftprintf.a, no relink, has clean/fclean/re","Norm passes (norminette), no forbidden functions","Compared with real printf using the test file, no KO","README.md has the required first line and sections"];
-var cd=ld("pfc");
-function rc(){$("#ck").innerHTML=C.map(function(t,i){return '<label><input type="checkbox" data-i="'+i+'"'+(cd[i]?" checked":"")+"> "+esc(t)+"</label>"}).join("");var n=Object.keys(cd).filter(function(k){return cd[k]}).length;$("#cs").textContent=n+"/"+C.length+(n==C.length?" ready to push! 🚀":"")}
-$("#ck").onchange=function(e){cd[e.target.dataset.i]=e.target.checked?1:0;sv("pfc",cd);rc()};rc();
-show("learn");
+:root{--bg:#fff;--fg:#000;--g:#0a8f3c;--dim:#5b6b60;--line:#cfe8d6;--panel:rgba(243,251,245,.92);--bad:#c0262d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff;--g:#2bff7a;--dim:#7d9a86;--line:#163d23;--panel:rgba(4,20,10,.92);--bad:#ff5a5f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--fg:#fff;--g:#2bff7a;--dim:#7d9a86;--line:#163d23;--panel:rgba(4,20,10,.92);--bad:#ff5a5f;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "JetBrains Mono",ui-monospace,Menlo,monospace;overflow-x:hidden}
+#rain{position:fixed;inset:0;z-index:0;opacity:.18;pointer-events:none}
+h1,h2,.big{font-family:"Chakra Petch",system-ui,sans-serif;margin:0}
+.wrap{position:relative;z-index:1;max-width:1150px;margin:0 auto;padding:16px}
+.hide{display:none!important}
+button{font:inherit;font-weight:700;background:var(--g);color:var(--bg);border:0;padding:10px 18px;border-radius:4px;cursor:pointer;transition:transform .12s,box-shadow .2s}
+button:hover{transform:translateY(-2px);box-shadow:0 0 18px var(--g)}button:active{transform:scale(.96)}
+button.ghost{background:var(--panel);color:var(--g);border:1px solid var(--g)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+input{font:inherit;padding:10px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;width:min(640px,92vw);margin:0 auto;text-align:left}.set label{display:grid;gap:4px;font-size:12px;color:var(--dim)}select{font:inherit;padding:8px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+#home{min-height:90vh;display:grid;place-content:center;gap:18px;text-align:center}
+#home h1{font-size:clamp(54px,12vw,140px);line-height:.9;color:var(--g);text-shadow:0 0 30px var(--g)}
+#home h1 span{display:block;color:var(--fg);font-size:.3em;text-shadow:none}
+.cur::after{content:"_";animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+.grid{display:grid;grid-template-columns:1fr 290px;gap:16px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:12px;border:1px solid currentColor;padding:2px 8px;border-radius:20px;margin-left:8px;vertical-align:middle}
+.d1{color:var(--g)}.d2{color:#d9a400}.d3{color:var(--bad)}
+#clock{font:700 34px "Chakra Petch",sans-serif;color:var(--g);min-width:70px;text-align:right}
+#clock.low{color:var(--bad);animation:pu .5s infinite alternate}@keyframes pu{to{transform:scale(1.15)}}
+.bar{height:8px;background:var(--line);margin:8px 0;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--g);box-shadow:0 0 12px var(--g);transition:width .2s linear}
+.bar.low i{background:var(--bad)}
+.dots{display:flex;flex-wrap:wrap;gap:5px}.dots b{width:14px;height:6px;background:var(--line);border-radius:3px;transition:.3s}.dots b.w{background:var(--g)}.dots b.l{background:var(--bad)}.dots b.c{background:var(--fg);transform:scaleY(1.6)}
+pre,textarea,.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;margin:0;overflow-x:auto;white-space:pre-wrap}
+textarea{width:100%;min-height:280px;color:var(--fg);font:14px/1.5 "JetBrains Mono",monospace;resize:vertical;tab-size:4;transition:border-color .2s,box-shadow .2s}
+textarea:focus{border-color:var(--g);box-shadow:0 0 20px rgba(43,255,122,.25)}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.lb{position:relative;height:200px}.lb div{position:absolute;left:0;right:0;height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);transition:transform .5s cubic-bezier(.3,1.5,.5,1),border-color .3s}
+.lb .me{color:var(--g);font-weight:700;border-color:var(--g)}.lb .ok{border-color:var(--g)}.lb .ok span:first-child::after{content:" ✓";color:var(--g)}
+.ok{color:var(--g)}.err{color:var(--bad)}.muted{color:var(--dim)}
+.shake{animation:sh .35s}@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.flash{animation:fl .6s}@keyframes fl{from{box-shadow:0 0 40px var(--g);border-color:var(--g)}}
+.pop{position:fixed;z-index:9;font:700 42px "Chakra Petch",sans-serif;color:var(--g);text-shadow:0 0 20px var(--g);pointer-events:none;animation:up 1.4s forwards}
+@keyframes up{from{opacity:1;transform:translate(-50%,0) scale(.6)}30%{transform:translate(-50%,-30px) scale(1.2)}to{opacity:0;transform:translate(-50%,-120px)}}
+#cd{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:rgba(0,0,0,.75);color:#2bff7a;font:700 min(40vw,220px) "Chakra Petch",sans-serif}
+#cd span{animation:zm .8s}@keyframes zm{from{transform:scale(2.4);opacity:0}}
+#end{text-align:center;padding-top:40px}
+.pod{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:30px 0}
+.pod div{width:120px;border:1px solid var(--g);padding:10px;border-radius:6px 6px 0 0;background:var(--panel);animation:rise .9s backwards}.pod div:nth-child(2){animation-delay:.5s}.pod div:nth-child(3){animation-delay:.2s}
+@keyframes rise{from{transform:translateY(80px);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script></head><body><canvas id="rain"></canvas><div class="wrap">
+<section id="home"><h1><span class="cur">ft_race</span>write C<br>faster</h1>
+<p class="muted">Freshly generated exercises every race, from 53 types. Set up your room below.<br>Output must match exactly. Losing a round costs a life. Play solo against bots, or online with friends.</p>
+<div class="set">
+<label>Exercises<select id="o_n"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>30</option></select></label>
+<label>Time<select id="o_t"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="0">Unlimited</option></select></label>
+<label>Lives<select id="o_l"><option>1</option><option selected>3</option><option>5</option><option value="0">Unlimited</option></select></label>
+<label>Difficulty<select id="o_d"><option value="0">Mixed</option><option value="1">Easy</option><option value="2">Medium</option><option value="3">Hard</option></select></label>
+<label>Rivals<select id="o_b"><option>0</option><option>1</option><option>2</option><option selected>3</option></select></label>
+<label>Rival skill<select id="o_k"><option value=".6">Chill</option><option value="1" selected>Normal</option><option value="1.5">Sweaty</option></select></label>
+<label>First-answer bonus<select id="o_x"><option value="0">None</option><option value="10">+10s</option><option value="20" selected>+20s</option><option value="30">+30s</option></select></label>
+</div><div class="row" style="justify-content:center"><input id="nm" placeholder="Your login" maxlength="12" value="student"><button id="go">Play solo</button><button class="ghost" id="mk">Create online room</button></div>
+<div class="row" style="justify-content:center"><input id="jc" placeholder="Room code" maxlength="5" style="text-transform:uppercase;width:140px"><button class="ghost" id="jn">Join room</button></div><p id="msg" class="err"></p>
+<p class="muted" style="font-size:12px">Supported: functions, recursion, int/char/long, loops, str[i], write(1, &amp;c, 1), malloc, sizeof.</p></section>
+<section id="lobby" class="hide" style="text-align:center;padding-top:60px"><p class="muted">Room code</p><h1 id="code_big" style="font-size:clamp(48px,12vw,110px);color:var(--g);letter-spacing:.15em;text-shadow:0 0 30px var(--g)"></h1><p class="muted">Share this page with your friends, then give them the code.</p><div id="plist" class="card" style="max-width:360px;margin:16px auto;text-align:left"></div><div id="hostctl"><p class="muted">Your room settings from the home screen apply.</p><button id="st">Start race</button></div><p id="wait" class="muted cur">Waiting for the host to start</p></section>
+<section id="game" class="hide"><div class="grid"><div>
+<div class="top"><div><h2 style="display:inline" id="title"></h2><span id="diff" class="badge"></span></div><div id="clock"></div></div>
+<div class="bar" id="bar"><i></i></div><div class="dots" id="dots"></div>
+<p id="desc"></p><pre id="exp"></pre><p></p><textarea id="code" spellcheck="false"></textarea>
+<div class="row"><button id="sub">Run and submit</button><button class="ghost" id="test">Run only</button><button class="ghost" id="skip">Skip</button><button class="ghost hide" id="force">End round for everyone</button></div>
+<pre id="out" class="muted">Output appears here.</pre></div>
+<aside><h2 style="font-size:20px;margin-bottom:8px">Leaderboard</h2><div class="lb" id="lb"></div><p id="log" class="muted"></p></aside></div></section>
+<section id="end" class="hide"><h1 id="win" style="font-size:clamp(34px,7vw,70px);color:var(--g)"></h1><p id="why" class="muted"></p><div class="pod" id="pod"></div><button id="again">Race again</button></section>
+</div><div id="cd" class="hide"></div><script>
+/* ===== PASTE YOUR FIREBASE CONFIG HERE ===== */
+const FB_CONFIG={
+  apiKey: "AIzaSyADAosUQZ_svyx0UIu-Yc86FhEDDGJcSg8",
+  authDomain: "c-race-311f3.firebaseapp.com",
+  databaseURL: "https://c-race-311f3-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "c-race-311f3",
+  storageBucket: "c-race-311f3.firebasestorage.app",
+  messagingSenderId: "399759039568",
+  appId: "1:399759039568:web:5d71cf2c99a6e2b97cc555"
+};
+/* ========================================== */
+async function joinRoom(code){
+ if(!window.firebase)throw Error("Firebase didn't load. Check your internet connection.");
+ if(FB_CONFIG.apiKey.startsWith("PASTE"))throw Error("Add your Firebase config at the top of the file first.");
+ if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);
+ const ref=firebase.database().ref("rooms/"+code+"/players"),pid=Math.random().toString(36).slice(2,10),me=ref.child(pid),cbs=[];let st={},last=[];
+ await me.onDisconnect().remove();
+ ref.on("value",s=>{const v=s.val()||{};last=Object.entries(v).map(([k,p])=>({peer:k,presence:p,isMe:k==pid,sameTab:k==pid}));cbs.forEach(f=>f({peers:last}))});
+ return{presence(p){for(const k in p)p[k]===null?delete st[k]:st[k]=p[k];return me.set(st)},onPeers(f){cbs.push(f);f({peers:last})},peers:()=>last,leave(){ref.off();return me.remove()}}}
+const S=s=>[...s].map(c=>c.charCodeAt(0)).concat(0),J=a=>{if(!a)return"(null)";let s="";for(let i=0;a[i];i++)s+=String.fromCharCode(a[i]);return s},$=i=>document.getElementById(i);
+const L=(f,xs,m=x=>x)=>(F,p)=>xs.forEach(x=>p(m(F[f](...[].concat(x).map(v=>typeof v=="string"?S(v):v)))+"\n"));
+let RNG=Math.random;const mb=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const ri=(a,b)=>a+Math.floor(RNG()*(b-a+1)),pk=a=>a[ri(0,a.length-1)],ch=c=>({c});
+const WD=["hello","world","code","norm","rabat","kernel","pointer","stack","heap","buffer","shell","byte","loop","signal","fork","pipe"];
+const sent=(k=ri(2,4))=>Array.from({length:k},()=>pk(WD)).join(" "),rs=(n,cs="abcdefghijklmnopqrstuvwxyz")=>Array.from({length:n},()=>pk(cs)).join("");
+const arr=(n,a=-50,b=50)=>Array.from({length:n},()=>ri(a,b)),mix=s=>[...s].map(x=>RNG()<.5?x.toUpperCase():x).join(""),gcd=(a,b)=>b?gcd(b,a%b):a,AL=a=>a.map(x=>[x,x.length]);
+const G=[
+()=>{const c=pk("aeinorst");return{n:"ft_count_char",t:90,lv:1,d:"Return how many times c appears in str.",p:"int ft_count_char(char *str, char c)",in:[[sent(),ch(c)],[sent(),ch(c)],["",ch(c)]],f:(s,c)=>s.split(c).length-1}},
+()=>({n:"ft_sum_digits",t:90,lv:1,d:"Return the sum of the decimal digits of n, ignoring the sign.",p:"int ft_sum_digits(int n)",in:[[ri(1000,99999)],[-ri(10,9999)],[0]],f:n=>[...String(Math.abs(n))].reduce((a,b)=>a+ +b,0)}),
+()=>{const x=pk("abcdefg"),k=ri(2,5);return{n:"ft_print_alpha_step",t:75,lv:1,m:"v",d:`Display letters from '${x}' toward 'z' with a step of ${k}, never passing 'z'.`,p:"void ft_print_alpha_step(void)",in:[[]],f:()=>{let s="";for(let i=x.charCodeAt(0);i<=122;i+=k)s+=String.fromCharCode(i);return s}}},
+()=>{const c=pk("#*@+");return{n:"ft_print_square",t:90,lv:1,m:"v",d:`Display an n by n square of '${c}' with a newline after each row. n <= 0 displays nothing.`,p:"void ft_print_square(int n)",in:[[ri(2,3)],[ri(4,5)],[0]],f:n=>n>0?(c.repeat(n)+"\n").repeat(n):""}},
+()=>({n:"ft_sum_to",t:60,lv:1,d:"Return 1 + 2 + ... + n, or 0 if n < 1.",p:"int ft_sum_to(int n)",in:[[ri(5,20)],[ri(100,999)],[-ri(1,9)]],f:n=>n<1?0:n*(n+1)/2}),
+()=>({n:"ft_power",t:120,lv:2,d:"Return nb to the power p. A negative p returns 0; 0 to the power 0 is 1.",p:"int ft_power(int nb, int p)",in:[[ri(2,5),ri(2,6)],[-ri(2,4),3],[ri(2,9),-1],[0,0]],f:(b,p)=>p<0?0:b**p}),
+()=>{const k=ri(2,12);return{n:"ft_gcd",t:120,lv:2,d:"Return the greatest common divisor of a and b (both >= 0, not both 0).",p:"int ft_gcd(int a, int b)",in:[[k*ri(2,40),k*ri(2,40)],[ri(2,99),ri(2,99)],[0,ri(1,50)]],f:gcd}},
+()=>({n:"ft_lcm",t:150,lv:2,d:"Return the least common multiple of a and b, or 0 if either is 0.",p:"int ft_lcm(int a, int b)",in:[[ri(2,30),ri(2,30)],[ri(2,60),ri(2,60)],[0,ri(1,9)]],f:(a,b)=>a&&b?a/gcd(a,b)*b:0}),
+()=>{const P=["level","radar","kayak","racecar","noon","stats","refer"];return{n:"ft_is_palindrome",t:120,lv:2,d:"Return 1 if str reads the same backwards, else 0. An empty string counts as a palindrome.",p:"int ft_is_palindrome(char *str)",in:[[pk(P)],[rs(ri(4,7))],[pk(P)+"x"],[""]],f:s=>s==[...s].reverse().join("")?1:0}},
+()=>{const k=ri(1,25);return{n:"ft_caesar",t:150,lv:2,m:"s",d:`Shift every letter of str by ${k} places, wrapping around and keeping its case. Other characters stay. Return str.`,p:"char *ft_caesar(char *str)",in:[[sent()],[mix(rs(5))+" "+rs(3,"xyzXYZ")+"!"]],f:s=>s.replace(/[a-z]/gi,x=>{const b=x<"a"?65:97;return String.fromCharCode((x.charCodeAt(0)-b+k)%26+b)})}},
+()=>({n:"ft_count_words",t:150,lv:2,d:"Return the number of words in str. Words are separated by spaces and tabs.",p:"int ft_count_words(char *str)",in:[["  "+sent()+"  "],[""],["\t"+pk(WD)+"\t \t"+pk(WD)],["   "]],f:s=>s.split(/[ \t]+/).filter(Boolean).length}),
+()=>({n:"ft_max",t:120,lv:2,d:"Return the largest value in tab, or 0 if size is 0.",p:"int ft_max(int *tab, int size)",in:AL([arr(5),arr(3,-90,-10),[]]),f:(a,n)=>n?Math.max(...a):0}),
+()=>{const s=arr(5).sort((a,b)=>a-b);return{n:"ft_is_sorted",t:120,lv:2,d:"Return 1 if tab is in ascending order (equal neighbours are fine), else 0.",p:"int ft_is_sorted(int *tab, int size)",in:AL([s,[...s].reverse(),[7,7,7],arr(4)]),f:a=>a.every((v,i)=>!i||a[i-1]<=v)?1:0}},
+()=>({n:"ft_collatz_steps",t:120,lv:2,d:"Count steps to reach 1, where even n becomes n / 2 and odd n becomes 3n + 1. Return -1 if n <= 0.",p:"int ft_collatz_steps(int n)",in:[[ri(2,40)],[pk([27,97,871])],[1],[0]],f:n=>{if(n<=0)return-1;let c=0;while(n!=1){n=n%2?3*n+1:n/2;c++}return c}}),
+()=>({n:"ft_reverse_digits",t:150,lv:2,d:"Return n with its digits reversed, keeping the sign. Trailing zeros disappear.",p:"int ft_reverse_digits(int n)",in:[[ri(1000,99999)],[-ri(10,999)],[ri(1,9)*100]],f:n=>(n<0?-1:1)*+[...String(Math.abs(n))].reverse().join("")}),
+()=>({n:"ft_digital_root",t:90,lv:1,d:"Sum the digits of n (n >= 0) again and again until one digit remains. Return it.",p:"int ft_digital_root(int n)",in:[[ri(10,99)],[ri(10000,999999)],[0]],f:n=>n?1+(n-1)%9:0}),
+()=>({n:"ft_count_vowels",t:75,lv:1,d:"Return the number of vowels (a, e, i, o, u in either case) in str.",p:"int ft_count_vowels(char *str)",in:[[mix(sent())],[rs(4,"bcdxyz")],[""]],f:s=>(s.match(/[aeiou]/gi)||[]).length}),
+()=>{const s=sent(3),c=pk(s.replace(/ /g,""));return{n:"ft_remove_char",t:150,lv:2,m:"s",d:"Remove every c from str in place and return str.",p:"char *ft_remove_char(char *str, char c)",in:[[s,ch(c)],[s.toUpperCase(),ch(c)],["",ch(c)]],f:(s,c)=>s.split(c).join("")}},
+()=>{const s=sent(3),i=ri(0,s.length-3);return{n:"ft_strindex",t:180,lv:2,d:"Return the index of the first to_find in str, -1 if absent, 0 if to_find is empty.",p:"int ft_strindex(char *str, char *to_find)",in:[[s,s.substr(i,3)],[s,"zq"],[s,""],["aab","ab"]],f:(a,b)=>a.indexOf(b)}},
+()=>({n:"ft_alt_case",t:150,lv:2,m:"s",d:"Alternate letter case: 1st letter upper, 2nd lower, and so on. Non-letters are skipped and don't count. Return str.",p:"char *ft_alt_case(char *str)",in:[[mix(sent())],[mix(rs(3))+" 4"+rs(3)]],f:s=>{let k=0;return s.replace(/[a-z]/gi,x=>k++%2?x.toLowerCase():x.toUpperCase())}}),
+()=>({n:"ft_capitalize",t:240,lv:3,m:"s",d:"Uppercase the first character of each word and lowercase the rest. A word is a run of letters and digits. Return str.",p:"char *ft_capitalize(char *str)",in:[[mix(sent())+" 42"+rs(2)+"-"+mix(rs(4))+"+"+rs(3)]],f:s=>s.replace(/[a-z0-9]+/gi,w=>w[0].toUpperCase()+w.slice(1).toLowerCase())}),
+()=>({n:"ft_putbin",t:210,lv:3,m:"v",d:"Display n (n >= 0) in binary.",p:"void ft_putbin(int n)",in:[[0],[ri(2,20)],[ri(500,70000)]],f:n=>n.toString(2)}),
+()=>({n:"ft_puthex",t:240,lv:3,m:"v",d:"Display n (n >= 0) in lowercase hexadecimal.",p:"void ft_puthex(int n)",in:[[ri(10,15)],[ri(100,4095)],[ri(100000,9999999)],[0]],f:n=>n.toString(16)}),
+()=>{const r=()=>Array.from({length:ri(3,5)},()=>rs(1).repeat(ri(1,9))).join("");return{n:"ft_rle",t:270,lv:3,m:"v",d:"Display str with each run of one character replaced by the character and the run length. Runs of 1 show only the character (aaab gives a3b).",p:"void ft_rle(char *str)",in:[[r()],[r()],[""]],f:s=>s.replace(/(.)\1*/g,m=>m[0]+(m.length>1?m.length:""))}},
+()=>({n:"ft_count_primes",t:240,lv:3,d:"Return how many primes are less than or equal to n.",p:"int ft_count_primes(int n)",in:[[ri(10,100)],[1],[ri(2000,5000)]],f:n=>{let c=0;for(let i=2;i<=n;i++){let p=1;for(let d=2;d*d<=i;d++)if(i%d==0){p=0;break}c+=p}return c}}),
+()=>({n:"ft_last_word",t:180,lv:2,m:"v",d:"Display the last word of str. Words are separated by spaces.",p:"void ft_last_word(char *str)",in:[[sent()+"   "],["   "],[pk(WD)]],f:s=>s.trim().split(/ +/).pop()}),
+()=>({n:"ft_second_max",t:210,lv:3,d:"Return the second largest distinct value in tab (size >= 1). If there is none, return the largest.",p:"int ft_second_max(int *tab, int size)",in:AL([arr(6),[ri(1,9),...arr(3)],[5,5,5]]),f:a=>{const u=[...new Set(a)].sort((x,y)=>y-x);return u.length>1?u[1]:u[0]}}),
+()=>{const c=pk("*#^");return{n:"ft_print_triangle",t:180,lv:2,m:"v",d:`Display a right-aligned triangle of '${c}' with n rows, padded with spaces, newline after each row.`,p:"void ft_print_triangle(int n)",in:[[ri(3,5)],[1]],f:n=>{let s="";for(let i=1;i<=n;i++)s+=" ".repeat(n-i)+c.repeat(i)+"\n";return s}}},
+()=>{const a=ri(2,4),b=ri(5,7),[X,Y]=pk([["Fizz","Buzz"],["Ping","Pong"],["Zip","Zap"]]);return{n:"ft_fizz",t:240,lv:3,m:"v",d:`Display 1 to n separated by single spaces. Multiples of ${a} show ${X}, multiples of ${b} show ${Y}, multiples of both show ${X}${Y}.`,p:"void ft_fizz(int n)",in:[[ri(12,a*b+2)]],f:n=>Array.from({length:n},(_,i)=>{i++;return i%a||i%b?i%a?i%b?i:Y:X:X+Y}).join(" ")}},
+()=>({n:"ft_count_digits",t:75,lv:1,d:"Return how many digit characters str contains.",p:"int ft_count_digits(char *str)",in:[[rs(8,"ab12c3 9z")],["no digits"],[""]],f:s=>(s.match(/\d/g)||[]).length}),
+()=>({n:"ft_rot13",t:90,lv:1,m:"s",d:"Replace each letter by the one 13 places after it, wrapping and keeping case. Return str.",p:"char *ft_rot13(char *str)",in:[[mix(sent())+"!"],[""]],f:s=>s.replace(/[a-z]/gi,x=>{const b=x<"a"?65:97;return String.fromCharCode((x.charCodeAt(0)-b+13)%26+b)})}),
+()=>({n:"ft_ulstr",t:75,lv:1,m:"s",d:"Swap the case of every letter. Return str.",p:"char *ft_ulstr(char *str)",in:[[mix(sent())+" 42!"]],f:s=>s.replace(/[a-z]/gi,x=>x<"a"?x.toLowerCase():x.toUpperCase())}),
+()=>({n:"repeat_alpha",t:150,lv:2,m:"v",d:"Display str, repeating each letter by its alphabet index (a once, b twice, any case). Other characters appear once.",p:"void repeat_alpha(char *str)",in:[[mix(rs(3,"abcde"))+" "+rs(2,"abcdefg")+"!"]],f:s=>s.replace(/[a-z]/gi,x=>x.repeat(x.toLowerCase().charCodeAt(0)-96))}),
+()=>({n:"alpha_mirror",t:150,lv:2,m:"s",d:"Mirror each letter (a and z swap, b and y swap ...), keeping case. Return str.",p:"char *alpha_mirror(char *str)",in:[[mix(sent())+" 42"]],f:s=>s.replace(/[a-z]/gi,x=>{const b=x<"a"?65:97;return String.fromCharCode(b+25-(x.charCodeAt(0)-b))})}),
+()=>({n:"first_word",t:90,lv:1,m:"v",d:"Display the first word of str. Words are separated by spaces and tabs.",p:"void first_word(char *str)",in:[["  "+sent()],["\t"+pk(WD)+"x  y"],[""]],f:s=>(s.match(/[^ \t]+/)||[""])[0]}),
+()=>{const s=sent(3),a=pk(s.replace(/ /g,"")),b=pk("XYZ#_");return{n:"search_and_replace",t:90,lv:1,m:"s",d:"Replace every a in str by b. Return str.",p:"char *search_and_replace(char *str, char a, char b)",in:[[s,ch(a),ch(b)],[s,ch("q"),ch(b)]],f:(s,a,b)=>s.split(a).join(b)}},
+()=>{const w=()=>Array.from({length:ri(2,4)},(_,i)=>i?pk(WD).replace(/^./,x=>x.toUpperCase()):pk(WD)).join("");return{n:"camel_to_snake",t:150,lv:2,m:"v",d:"Display str (lowerCamelCase) in snake_case.",p:"void camel_to_snake(char *str)",in:[[w()],[w()]],f:s=>s.replace(/[A-Z]/g,x=>"_"+x.toLowerCase())}},
+()=>{const w=()=>Array.from({length:ri(2,4)},()=>pk(WD)).join("_");return{n:"snake_to_camel",t:150,lv:2,m:"v",d:"Display str (snake_case) in lowerCamelCase.",p:"void snake_to_camel(char *str)",in:[[w()],[w()]],f:s=>s.replace(/_(.)/g,(m,x)=>x.toUpperCase())}},
+()=>({n:"inter",t:210,lv:3,m:"v",d:"Display, without doubles, the characters of s1 that also appear in s2, in s1's order.",p:"void inter(char *s1, char *s2)",in:[[pk(WD)+pk(WD),pk(WD)+pk(WD)],[rs(8,"abcdef"),rs(5,"defgh")]],f:(a,b)=>[...new Set(a)].filter(x=>b.includes(x)).join("")}),
+()=>({n:"ft_union",t:210,lv:3,m:"v",d:"Display, without doubles, the characters of s1 then s2, in order of first appearance.",p:"void ft_union(char *s1, char *s2)",in:[[pk(WD)+pk(WD),pk(WD)],[rs(6,"abcde"),rs(6,"cdefg")]],f:(a,b)=>[...new Set(a+b)].join("")}),
+()=>{const s=pk(WD)+pk(WD);return{n:"wdmatch",t:180,lv:3,d:"Return 1 if the characters of s1 appear in s2 in the same order (gaps allowed), else 0.",p:"int wdmatch(char *s1, char *s2)",in:[[[...s].filter(()=>RNG()<.4).join(""),s],[rs(4),s],["",s]],f:(a,b)=>{let j=0;for(const x of b)if(x==a[j])j++;return j>=a.length?1:0}}},
+()=>({n:"epur_str",t:210,lv:3,m:"v",d:"Display the words of str separated by exactly one space, with no spaces or tabs at either end.",p:"void epur_str(char *str)",in:[["  "+sent().replace(/ /g,"  \t ")+"\t "],["   "]],f:s=>s.split(/[ \t]+/).filter(Boolean).join(" ")}),
+()=>({n:"rev_wstr",t:240,lv:3,m:"v",d:"Display the words of str in reverse order, separated by one space. Words are separated by single spaces.",p:"void rev_wstr(char *str)",in:[[sent(4)],[pk(WD)]],f:s=>s.split(" ").reverse().join(" ")}),
+()=>({n:"print_bits",t:150,lv:2,m:"v",d:"Display the 8 bits of octet, most significant first.",p:"void print_bits(unsigned char octet)",in:[[ri(0,255)],[2],[255]],f:n=>n.toString(2).padStart(8,"0")}),
+()=>({n:"is_power_of_2",t:90,lv:1,d:"Return 1 if n is a power of 2, else 0.",p:"int is_power_of_2(unsigned int n)",in:[[2**ri(0,20)],[ri(3,7)*6],[0]],f:n=>n>0&&(n&(n-1))==0?1:0}),
+()=>({n:"add_prime_sum",t:180,lv:2,d:"Return the sum of all primes less than or equal to n.",p:"int add_prime_sum(int n)",in:[[ri(5,30)],[1],[ri(200,999)]],f:n=>{let s=0;for(let i=2;i<=n;i++){let p=1;for(let d=2;d*d<=i;d++)if(i%d==0){p=0;break}if(p)s+=i}return s}}),
+()=>({n:"ft_strspn",t:150,lv:2,d:"Return the length of the start of s made only of characters from accept.",p:"int ft_strspn(char *s, char *accept)",in:[[rs(6,"abc")+"xyz","abc"],["hello","leh"],["","a"]],f:(s,a)=>{let i=0;while(i<s.length&&a.includes(s[i]))i++;return i}}),
+()=>({n:"ft_strcspn",t:150,lv:2,d:"Return the length of the start of s containing no character from reject.",p:"int ft_strcspn(char *s, char *reject)",in:[[sent(),pk(["xz"," ","ko"])],["abc","x"]],f:(s,r)=>{let i=0;while(i<s.length&&!r.includes(s[i]))i++;return i}}),
+()=>({n:"rstr_capitalizer",t:240,lv:3,m:"s",d:"Lowercase every letter, then uppercase the last letter of each word. Words are separated by spaces and tabs. Return str.",p:"char *rstr_capitalizer(char *str)",in:[[mix(sent())+" a"],[" "+mix(pk(WD))+"\t"]],f:s=>s.toLowerCase().replace(/[a-z](?=[ \t]|$)/g,x=>x.toUpperCase())}),
+()=>({n:"tab_mult",t:210,lv:2,m:"v",d:"Display the multiplication table of n, one line per factor 1 to 9, formatted as \"i x n = result\".",p:"void tab_mult(int n)",in:[[ri(2,19)]],f:n=>Array.from({length:9},(_,i)=>`${i+1} x ${n} = ${(i+1)*n}`).join("\n")}),
+()=>({n:"fprime",t:270,lv:3,m:"v",d:"Display the prime factors of n (n >= 2) in ascending order, joined by '*' (42 gives 2*3*7).",p:"void fprime(int n)",in:[[ri(2,99)],[ri(1000,99999)],[pk([97,1024,9973])]],f:n=>{const r=[];for(let d=2;n>1;d++)while(n%d==0){r.push(d);n/=d}return r.join("*")}}),
+()=>({n:"sort_int_tab",t:240,lv:3,m:"a",d:"Sort tab in ascending order, in place. The tester prints tab afterwards.",p:"void sort_int_tab(int *tab, unsigned int size)",in:AL([arr(6),arr(4),[1]]),f:a=>[...a].sort((x,y)=>x-y).join(" ")}),
+()=>({n:"ft_rev_int_tab",t:150,lv:2,m:"a",d:"Reverse tab in place. The tester prints tab afterwards.",p:"void ft_rev_int_tab(int *tab, int size)",in:AL([arr(5),arr(4),[]]),f:a=>[...a].reverse().join(" ")})
+];
+const LV=G.map(g=>g().lv);
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;"),isC=v=>v&&v.c!==undefined;
+function inst(o){const rows=o.in.map(a=>[o.n+"("+a.map(v=>typeof v=="string"?JSON.stringify(v):Array.isArray(v)?"{"+v.join(", ")+"}":isC(v)?"'"+v.c+"'":v).join(", ")+")",String(o.f(...a.map(v=>isC(v)?v.c:v)))+"\n"]);
+ return{n:o.n,t:o.t,lv:o.lv,d:o.d+(o.m=="v"?" The tester prints a newline after each call.":""),s:"#include <"+(o.m=="v"?"unistd":"stdlib")+".h>\n\n"+o.p+"\n{\n\t\n}",
+  e:rows.map(r=>r[1]).join(""),show:rows.map(([c,r])=>"<span class='muted'>"+esc(c)+"</span>\n"+esc(r).replace(/\n/g,"↵\n")).join(""),
+  run:(F,p)=>o.in.forEach(a=>{const A=a.map(v=>typeof v=="string"?S(v):Array.isArray(v)?[...v]:isC(v)?v.c.charCodeAt(0):v),r=F[o.n](...A);p((o.m=="v"?"":o.m=="a"?A[0].join(" "):o.m=="s"?J(r):r)+"\n")})}}
+let lastUsed=new Set();
+function newSet(c){const all=G.map((_,i)=>i).filter(i=>!c.d||LV[i]==c.d);let pool=all.filter(i=>!lastUsed.has(i)),k=[];if(pool.length<c.n)pool=all;while(k.length<c.n)k.push(...[...pool].sort(()=>RNG()-.5));k=k.slice(0,c.n);lastUsed=new Set(k);return k.map(i=>inst(G[i]())).sort((a,b)=>a.lv-b.lv||a.t-b.t)}
+const BOTS=[["norminette",1.2],["valgrind",1],["segfault",.75]];
+function wrapLoops(c){let o="",i=0,r=/\b(while|for)\s*\(/g,m;
+ while(m=r.exec(c)){let j=r.lastIndex,d=1,k=j;while(k<c.length&&d){if(c[k]=="(")d++;if(c[k]==")")d--;k++}
+  let h=c.slice(j,k-1);if(m[1]=="for"){let p=h.split(";");p[1]="__g()&&("+(p[1].trim()||1)+")";h=p.join(";")}else h="__g()&&("+h+")";
+  o+=c.slice(i,m.index)+m[1]+"("+h+")";i=k;r.lastIndex=k}return o+c.slice(i)}
+const T="(?:unsigned\\s+|const\\s+|static\\s+)*\\b(?:int|char|long|size_t|void)\\b(?:\\s+long)?\\s*\\**\\s*";
+function compile(src){let c=src.replace(/\/\/.*|\/\*[\s\S]*?\*\//g,"").replace(/#.*$/gm,"")
+ .replace(/'\\0'/g,"0").replace(/'\\n'/g,"10").replace(/'\\t'/g,"9").replace(/'\\''/g,"39").replace(/'\\\\'/g,"92").replace(/'(.)'/g,(m,a)=>a.charCodeAt(0))
+ .replace(/write\s*\(\s*1\s*,\s*&\s*([^,]+?)\s*,\s*1\s*\)/g,"__w($1)").replace(/write\s*\(\s*1\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*\d+\s*\)/g,'__s("$1")')
+ .replace(/sizeof\s*\([^)]*\)/g,"1").replace(/\bmalloc\s*\(/g,"__m(").replace(/\bfree\s*\(/g,"(").replace(/\bNULL\b/g,"null")
+ .replace(/\(\s*(?:unsigned\s+|const\s+)*(?:int|char|long|size_t)(?:\s+long)?\s*\**\s*\)/g,"")
+ .replace(new RegExp(T+"(\\w+)\\s*\\(([^)]*)\\)\\s*;","g"),"")
+ .replace(new RegExp(T+"(\\w+)\\s*\\(([^)]*)\\)\\s*\\{","g"),(m,n,a)=>"function "+n+"("+a.replace(new RegExp(T,"g"),"").replace(/^\s*void\s*$/,"")+"){")
+ .replace(new RegExp(T+"(?=\\w)","g"),"let ").replace(/(\w+(?:\[\w+\])?)\s*\/=\s*(\w+)/g,"$1=Math.trunc($1/$2)").replace(/\b(\w+)\s*\/\s*(\w+)\b/g,"Math.trunc($1/$2)");
+ c=wrapLoops(c);const names=[...c.matchAll(/function (\w+)/g)].map(m=>m[1]);
+ return new Function("__w","__g","__m","__s",c+";return{"+names.join(",")+"}")}
+function exec(ex,src){let out="",n=0;const w=x=>out+=String.fromCharCode(x&255),g=()=>{if(++n>2e7)throw Error("Infinite loop? Stopped after 20,000,000 iterations.");return 1};
+ try{const F=compile(src)(w,g,k=>new Array(Math.max(0,k|0)).fill(0),s=>out+=s.replace(/\\n/g,"\n"));if(!F[ex.n])return{out,err:"Function "+ex.n+" not found."};ex.run(F,s=>out+=s);return{out}}catch(e){return{out,err:e.message}}}
+let CF,lives,P,R,start,limit,timer,bonusT=0,round,SET,res=[];
+const show=id=>["home","lobby","game","end"].forEach(x=>$(x).classList.toggle("hide",x!=id));
+const pop=(t,el)=>{const r=(el||$("code")).getBoundingClientRect(),d=document.createElement("div");d.className="pop";d.textContent=t;d.style.left=r.left+r.width/2+"px";d.style.top=r.top+r.height/3+"px";document.body.append(d);setTimeout(()=>d.remove(),1400)};
+const anim=(el,c)=>{el.classList.remove(c);void el.offsetWidth;el.classList.add(c)};
+const rdCF=()=>({n:+$("o_n").value,tm:+$("o_t").value,l:+$("o_l").value,d:+$("o_d").value,x:+$("o_x").value});
+let ON=null,HOST=0,ME,HP={};
+function begin(){ME={n:$("nm").value.trim().slice(0,12)||"student",me:1,s:0,st:0,tt:0,ok:0};lives=CF.l;R=0;bonusT=0;res=[];
+ P=ON?[ME]:[ME].concat(BOTS.slice(0,+$("o_b").value).map(([n,k])=>({n,k:k*$("o_k").value,s:0,st:0,tt:0,ok:0})));
+ SET=newSet(CF);$("lb").innerHTML="";show("game");countdown()}
+$("go").onclick=()=>{ON=null;RNG=Math.random;CF=rdCF();begin()};
+async function enter(code,host){$("msg").textContent="Connecting…";
+ try{ON=await joinRoom(code.toLowerCase())}catch(e){$("msg").textContent="Couldn't join the room: "+e.message;return}
+ $("msg").textContent="";HOST=host;$("code_big").textContent=code;$("hostctl").classList.toggle("hide",!host);$("wait").classList.toggle("hide",!!host);show("lobby");
+ ON.presence(Object.assign({nm:$("nm").value.trim().slice(0,12)||"student",s:0,ok:0,tt:0,dr:-1},host?{host:1,st:"lobby",cfg:rdCF()}:{}));ON.onPeers(onRoom)}
+$("mk").onclick=()=>enter(Array.from({length:5},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.random()*32|0]).join(""),1);
+$("jn").onclick=()=>{const c=$("jc").value.trim().toUpperCase();/^[A-Z0-9]{5}$/.test(c)?enter(c,0):$("msg").textContent="Enter the 5-character room code."};
+$("st").onclick=()=>{CF=rdCF();const seed=Math.random()*1e9|0;ON.presence({st:"play",cfg:CF,seed,round:0});RNG=mb(seed);lastUsed=new Set();begin()};
+$("force").onclick=()=>{if(!round.over)finish("Round ended by host.",0);P.forEach(p=>p.d=1);hostCheck()};
+function onRoom(ch){const ps=ch.peers.filter(p=>p.presence&&p.presence.nm);$("plist").innerHTML="";
+ ps.forEach(p=>{const d=document.createElement("div");d.textContent="▸ "+p.presence.nm+(p.presence.host?" (host)":"")+(p.isMe&&p.sameTab?" (you)":"");$("plist").append(d)});
+ const hp=ps.find(p=>p.presence.host);HP=hp?hp.presence:{};
+ if($("game").classList.contains("hide")&&$("end").classList.contains("hide")){if(!HOST&&HP.st=="play"&&HP.cfg){CF=HP.cfg;RNG=mb(HP.seed);lastUsed=new Set();begin();R=HP.round||0}return}
+ P=ps.map(p=>({n:p.presence.nm,s:p.presence.s||0,tt:p.presence.tt||0,ok:p.presence.ok||0,me:p.isMe&&p.sameTab,d:p.presence.dr===R,w:p.presence.w}));draw();
+ if(HOST)hostCheck();else if(HP.round>R){R=HP.round;HP.st=="end"?end():next()}}
+function hostCheck(){if(round&&!round.adv&&R<SET.length&&P.length&&P.every(p=>p.d)){round.adv=1;setTimeout(()=>{R++;ON.presence(R>=SET.length?{st:"end",round:R}:{round:R});R>=SET.length?end():next()},2400)}}
+function countdown(){const cd=$("cd");cd.classList.remove("hide");let k=3;const f=()=>{cd.innerHTML="<span>"+(k||"GO")+"</span>";if(k--<0){cd.classList.add("hide");next()}else setTimeout(f,700)};f()}
+function next(){if(R>=SET.length)return end();const ex=SET[R];const bn=bonusT;limit=CF.tm?Math.round(ex.t*CF.tm)+bn:0;bonusT=0;round={first:null,done:new Set()};
+ P.filter(p=>!p.me).forEach(p=>{const t=ex.t*(CF.tm||1.5)*(.4+Math.random()*.9)/p.k;p.at=Math.random()<(.95-ex.lv*.18)*p.k?t:1e9});
+ $("title").textContent=ex.n;$("diff").textContent=["","easy","medium","hard"][ex.lv];$("diff").className="badge d"+ex.lv;$("desc").textContent=ex.d;
+ $("exp").innerHTML=ex.show;
+ $("dots").innerHTML=SET.map((_,i)=>`<b class="${i<R?res[i]:i==R?"c":""}"></b>`).join("");
+ $("code").value=ex.s;$("out").textContent="Output appears here.";$("out").className="muted";$("log").textContent=hearts()+(bn?"   +"+bn+"s bonus from last round":"");
+ start=Date.now();clearInterval(timer);timer=setInterval(tick,200);draw();
+ if(ON){$("force").classList.toggle("hide",!HOST);if(ME.out)finish("Out of lives, spectating.",0)}}
+function score(p,el){const sp=Math.round(500*Math.max(0,1-el/(limit||SET[R].t*2)));p.st=p.lastOk?p.st+1:1;let pts=500+sp+(p.st-1)*100;
+ if(!round.first){round.first=p;pts+=250;if(p.me)bonusT=CF.x}p.s+=pts;p.tt+=el;p.ok++;round.done.add(p);return pts}
+function tick(){const el=(Date.now()-start)/1000,left=limit?Math.max(0,limit-el):1e9,low=left<15;$("clock").textContent=limit?Math.ceil(left):"∞";$("clock").className=low?"low":"";
+ $("bar").firstChild.style.width=(limit?left/limit*100:100)+"%";$("bar").classList.toggle("low",low);
+ P.filter(p=>!p.me&&!round.done.has(p)&&p.at<=el).forEach(p=>{const pts=score(p,p.at);p.lastOk=1;$("log").textContent=p.n+" solved it (+"+pts+")";draw()});
+ if(left<=0)finish(null,0);if(ON&&HOST&&limit&&el>limit+6&&!round.adv){P.forEach(p=>p.d=1);hostCheck()}}
+function finish(msg,win){if(round.over)return;round.over=1;if(!ON)clearInterval(timer);
+ (ON?[ME]:P).forEach(p=>{if(!round.done.has(p)){p.lastOk=0;p.tt+=limit||SET[R].t}});res[R]=win?"w":"l";
+ if(!win&&CF.l)lives--;$("log").textContent=(msg||"Time is up.")+(!win&&CF.l?" Life lost "+hearts():"");
+ if(ON){if(CF.l&&lives<=0)ME.out=1;ON.presence({s:ME.s,ok:ME.ok,tt:Math.round(ME.tt),dr:R,w:win?1:0});$("log").textContent+=" Waiting for the others…";if(HOST)setTimeout(()=>onRoom({peers:ON.peers()}),300);return}
+ draw();R++;setTimeout(CF.l&&lives<=0?end:next,2400)}
+const hearts=()=>CF.l?"♥".repeat(Math.max(0,lives))+"♡".repeat(CF.l-Math.max(0,lives)):"♥ unlimited";
+function check(submit){if(submit&&round.over)return;if(submit&&ON&&P.some(p=>!p.me&&p.d&&p.w))round.first=1;const ex=SET[R],r=exec(ex,$("code").value),o=$("out"),fmt=s=>s.replace(/\n/g,"↵\n");
+ if(r.err){o.className="err";o.textContent="Error: "+r.err+(r.out?"\nPartial output:\n"+r.out:"");anim($("code"),"shake")}
+ else if(r.out===ex.e){o.className="ok";o.textContent=fmt(r.out)+"\n\nOutput matches.";anim($("code"),"flash");
+  if(submit){const first=!round.first,pts=score(ME,(Date.now()-start)/1000);ME.lastOk=1;pop("+"+pts);finish("Solved: +"+pts+(first?" with first-answer bonus."+(CF.x?" +"+CF.x+"s next round.":""):""),1)}}
+ else{o.className="err";o.textContent="Got:\n"+(fmt(r.out)||"(nothing)")+"\n\nExpected:\n"+fmt(ex.e);anim($("code"),"shake");if(submit){ME.s=Math.max(0,ME.s-50);pop("−50");draw()}}}
+$("sub").onclick=()=>check(1);$("test").onclick=()=>check(0);$("skip").onclick=()=>finish("Skipped.",0);
+$("code").onkeydown=e=>{if(e.key=="Tab"){e.preventDefault();e.target.setRangeText("\t",e.target.selectionStart,e.target.selectionEnd,"end")}if(e.key=="Enter"&&(e.ctrlKey||e.metaKey))check(1)};
+const rank=()=>[...P].sort((a,b)=>b.s-a.s||a.tt-b.tt);
+function draw(){const lb=$("lb");if(lb.children.length!=P.length){lb.innerHTML=P.map(()=>"<div></div>").join("");lb.style.height=P.length*50+"px"}
+ const r=rank();P.forEach((p,i)=>{const d=lb.children[i];d.className=(p.me?"me ":"")+(p.d||round&&round.done.has(p)?"ok":"");d.style.transform=`translateY(${r.indexOf(p)*50}px)`;
+ d.innerHTML=`<span>${r.indexOf(p)+1}. ${p.n.replace(/</g,"&lt;")}</span><span>${p.s}</span>`})}
+function end(){show("end");const r=rank(),me=ME,w=r[0];
+ $("win").textContent=w.me?"You win the race.":w.n+" wins.";
+ $("why").textContent=(CF.l&&lives<=0?"Out of lives. ":"")+`Highest score wins; ties go to the fastest total time. You solved ${me.ok}/${SET.length}`+(me.ok==SET.length?". Perfect run.":".");
+ $("pod").innerHTML=[r[1],r[0],r[2]].map((p,i)=>!p?"":`<div style="height:${[120,170,90][i]}px"><b class="big" style="font-size:28px">${[2,1,3][i]}</b><br>${p.n.replace(/</g,"&lt;")}<br>${p.s}</div>`).join("");
+ if(w.me)for(let i=0;i<40;i++)setTimeout(()=>pop(["{","}",";","0","1","✓"][i%6],{getBoundingClientRect:()=>({left:Math.random()*innerWidth,top:innerHeight*.6,width:0,height:0})}),i*60)}
+$("again").onclick=()=>{if(ON){ON.leave();ON=null}$("lb").innerHTML="";show("home")};
+const cv=$("rain"),cx=cv.getContext("2d");let cols=[];const rsz=()=>{cv.width=innerWidth;cv.height=innerHeight;cols=Array(Math.ceil(innerWidth/16)).fill(0).map(()=>Math.random()*-50)};rsz();addEventListener("resize",rsz);
+if(!matchMedia("(prefers-reduced-motion: reduce)").matches)setInterval(()=>{cx.fillStyle=getComputedStyle(document.body).backgroundColor;cx.globalAlpha=.12;cx.fillRect(0,0,cv.width,cv.height);cx.globalAlpha=1;
+ cx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--g");cx.font="14px JetBrains Mono, monospace";
+ cols.forEach((y,i)=>{cx.fillText("{}();*&[]01ft_"[Math.random()*14|0],i*16,y*16);cols[i]=y*16>cv.height&&Math.random()>.97?0:y+1})},70);
 </script></body></html>
